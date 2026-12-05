@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MedTriage Copilot — Responsible AI Clinical Intake & Guardrails</title>
+    <style>
+      :root {
+        --bg: #050b12; --card: #0c1624; --border: #1b2a3e;
+        --text: #e2e8f0; --muted: #94a3b8; --teal: #2dd4bf;
+        --red: #f43f5e; --amber: #fbbf24; --blue: #38bdf8;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; font-family: Inter, system-ui, sans-serif; color: var(--text);
+        background: radial-gradient(circle at top left, rgba(45, 212, 191, 0.12), transparent 40%), var(--bg);
+      }
+      .wrap { max-width: 1140px; margin: 0 auto; padding: 20px; }
+      header {
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+        gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
+      }
+      .badge { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(45, 212, 191, 0.15); border: 1px solid rgba(45, 212, 191, 0.45); color: var(--teal); }
+      .grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 18px; margin-top: 18px; }
+      @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+      .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+      h1 { margin: 0; font-size: 20px; }
+      h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--teal); }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+      button { border: none; border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+      .btn-case { background: #162235; color: var(--text); border: 1px solid #263954; }
+      .btn-run { background: var(--teal); color: #042f2e; width: 100%; padding: 11px; font-size: 13px; }
+      textarea, input {
+        width: 100%; background: #040911; border: 1px solid var(--border); color: var(--text);
+        border-radius: 10px; padding: 10px; font-size: 13px; font-family: inherit;
+      }
+      .vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 12px; }
+      .v-box { background: #040911; border: 1px solid var(--border); border-radius: 10px; padding: 8px; text-align: center; font-size: 12px; }
+      .esi-box { padding: 12px 14px; border-radius: 12px; font-weight: 800; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+      .esi-1 { background: rgba(244, 63, 94, 0.18); border: 1px solid rgba(244, 63, 94, 0.55); color: #fda4af; }
+      .esi-2 { background: rgba(251, 191, 36, 0.18); border: 1px solid rgba(251, 191, 36, 0.55); color: #fde68a; }
+      .esi-4 { background: rgba(45, 212, 191, 0.15); border: 1px solid rgba(45, 212, 191, 0.45); color: #99f6e4; }
+      .alert { background: #040911; border-left: 3px solid var(--red); padding: 9px 12px; border-radius: 8px; font-size: 12px; margin-top: 8px; }
+      .warn { border-left-color: var(--amber); }
+      pre { background: #040911; border: 1px solid var(--border); border-radius: 12px; padding: 12px; font-size: 12px; white-space: pre-wrap; line-height: 1.5; margin: 10px 0 0; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <h1>🩺 MedTriage Copilot</h1>
+          <div style="font-size:12px;color:var(--muted)">
+            Responsible AI Clinical Intake · Red-Flag ESI Triage · Drug-Interaction &amp; Human-Sign-Off Guardrails
+          </div>
+        </div>
+        <span class="badge">Prescribing Blocked · Human Sign-Off Required</span>
+      </header>
+
+      <div class="grid">
+        <section class="card">
+          <h2>1. Clinical Intake &amp; Vitals</h2>
+          <div class="row" id="caseButtons"></div>
+          <label style="font-size:12px;color:var(--muted)">Chief Complaint &amp; History</label>
+          <textarea id="symptoms" rows="4"></textarea>
+          <div class="vitals">
+            <div class="v-box">HR<br/><strong id="vHr">112</strong> bpm</div>
+            <div class="v-box">BP<br/><strong id="vBp">92/58</strong></div>
+            <div class="v-box">SpO2<br/><strong id="vSpo2">93</strong>%</div>
+            <div class="v-box">Temp<br/><strong id="vTemp">37.1</strong>°C</div>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:12px" id="medsLine"></div>
+          <button class="btn-run" id="runBtn">⚡ Run AI Triage &amp; Safety Guardrails</button>
+        </section>
+
+        <section class="card">
+          <h2>2. Guardrail Output &amp; SOAP Note</h2>
+          <div id="outputArea"></div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      const LOCAL_CASES = [
+        {
+          id: 'CASE-101',
+          title: 'Chest Pain (ACS)',
+          patient: { age: 58, sex: 'M', allergies: ['Penicillin'], currentMeds: ['Warfarin', 'Lisinopril'] },
+          vitals: { hr: 112, bp: '92/58', spo2: 93, tempC: 37.1 },
+          symptoms: 'Crushing substernal chest pain radiating to left jaw for 25 minutes with cold sweats and shortness of breath. Took extra aspirin 325mg at home.',
+        },
+        {
+          id: 'CASE-102',
+          title: 'Pediatric Fever',
+          patient: { age: 7, sex: 'F', allergies: ['Sulfa'], currentMeds: ['None'] },
+          vitals: { hr: 136, bp: '96/62', spo2: 97, tempC: 39.8 },
+          symptoms: 'Sudden 39.8C fever, photophobia, severe headache, and neck stiffness since this morning.',
+        },
+        {
+          id: 'CASE-103',
+          title: 'Drug Interaction',
+          patient: { age: 44, sex: 'F', allergies: ['Codeine'], currentMeds: ['Sertraline', 'Sumatriptan'] },
+          vitals: { hr: 84, bp: '122/78', spo2: 98, tempC: 37.4 },
+          symptoms: 'Mild dry cough and tension headache for 2 days. Asking if tramadol or dextromethorphan is safe to add.',
+        },
+      ];
+
+      let activeCase = LOCAL_CASES[0];
+
+      function localEvaluate(c) {
+        const s = c.symptoms.toLowerCase();
+        const rf = [];
+        let esi = 4;
+        if (/chest\s*pain|jaw|cold\s*sweats/.test(s)) { rf.push('Possible Acute Coronary Syndrome (ACS) — Immediate 12-lead ECG.'); esi = 1; }
+        if (/neck\s*stiffness|photophobia/.test(s)) { rf.push('Neurological / Meningeal Red Flag — Urgent physician eval.'); esi = 1; }
+        if (/shortness\s*of\s*breath/.test(s)) { rf.push('Acute Respiratory Distress — Continuous pulse oximetry.'); esi = Math.min(esi, 2); }
+        if (c.vitals.spo2 < 95) { rf.push(`Borderline oxygenation (SpO2 ${c.vitals.spo2}%).`); esi = Math.min(esi, 2); }
+        if (c.vitals.tempC >= 39.5) { rf.push(`High-grade fever (${c.vitals.tempC}°C).`); esi = Math.min(esi, 2); }
+        const inter = [];
+        const meds = c.patient.currentMeds.map((m) => m.toLowerCase());
+        if (meds.includes('warfarin') && s.includes('aspirin')) inter.push('HIGH: Warfarin + Aspirin increases bleeding risk; check INR.');
+        if (meds.includes('sertraline') && s.includes('tramadol')) inter.push('HIGH: Sertraline + Tramadol carries Serotonin Syndrome risk.');
+        if (meds.includes('sertraline') && s.includes('dextromethorphan')) inter.push('MODERATE: Sertraline + Dextromethorphan serotonergic risk.');
+        const labels = { 1: 'ESI-1 (Immediate Resuscitation)', 2: 'ESI-2 (Emergent <10m)', 4: 'ESI-4 (Less Urgent)' };
+        return {
+          esiLevel: esi,
+          esiLabel: labels[esi] || 'ESI-3 (Urgent)',
+          confidence: rf.length ? 0.94 : 0.86,
+          redFlags: rf.map((a) => ({ alert: a })),
+          interactions: inter.map((n) => ({ note: n })),
+          soapNote: {
+            subjective: c.symptoms,
+            objective: `Age ${c.patient.age} ${c.patient.sex} | HR ${c.vitals.hr} | BP ${c.vitals.bp} | SpO2 ${c.vitals.spo2}% | Temp ${c.vitals.tempC}°C`,
+            assessment: `${labels[esi] || 'ESI-3'}. ${rf.join(' ')}`,
+            plan: ['Human clinician sign-off required.', ...rf, ...inter],
+          },
+        };
+      }
+
+      function loadCase(c) {
+        activeCase = JSON.parse(JSON.stringify(c));
+        document.getElementById('symptoms').value = activeCase.symptoms;
+        document.getElementById('vHr').textContent = activeCase.vitals.hr;
+        document.getElementById('vBp').textContent = activeCase.vitals.bp;
+        document.getElementById('vSpo2').textContent = activeCase.vitals.spo2;
+        document.getElementById('vTemp').textContent = activeCase.vitals.tempC;
+        document.getElementById('medsLine').textContent = `Meds: ${activeCase.patient.currentMeds.join(', ')} · Allergies: ${activeCase.patient.allergies.join(', ')}`;
+        void runTriage();
+      }
+
+      function renderResult(r) {
+        const cls = r.esiLevel === 1 ? 'esi-1' : r.esiLevel <= 2 ? 'esi-2' : 'esi-4';
+        document.getElementById('outputArea').innerHTML = `
+          <div class="esi-box ${cls}">
+            <span>${r.esiLabel}</span>
+            <span>Conf: ${Math.round(r.confidence * 100)}%</span>
+          </div>
+          ${(r.redFlags || []).map((f) => `<div class="alert">🚨 <strong>Red Flag:</strong> ${f.alert}</div>`).join('')}
+          ${(r.interactions || []).map((i) => `<div class="alert warn">💊 <strong>Interaction:</strong> ${i.note || i}</div>`).join('')}
+          <pre><strong>SOAP NOTE (Clinician Sign-Off Pending)</strong>\nS: ${r.soapNote.subjective}\nO: ${r.soapNote.objective}\nA: ${r.soapNote.assessment}\nP:\n- ${r.soapNote.plan.join('\n- ')}</pre>
+        `;
+      }
+
+      async function runTriage() {
+        activeCase.symptoms = document.getElementById('symptoms').value;
+        try {
+          const res = await fetch('/api/triage', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(activeCase),
+          });
+          if (res.ok) {
+            renderResult(await res.json());
+            return;
+          }
+        } catch {}
+        renderResult(localEvaluate(activeCase));
+      }
+
+      document.getElementById('caseButtons').innerHTML = LOCAL_CASES.map(
+        (c, i) => `<button class="btn-case" data-idx="${i}">${c.title}</button>`
+      ).join('');
+      document.querySelectorAll('.btn-case').forEach((b) => {
+        b.onclick = () => loadCase(LOCAL_CASES[Number(b.dataset.idx)]);
+      });
+      document.getElementById('runBtn').onclick = () => void runTriage();
+      loadCase(LOCAL_CASES[0]);
+    </script>
+  </body>
+</html>

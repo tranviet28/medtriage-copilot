@@ -1,0 +1,14 @@
+{
+  "name": "medtriage-copilot",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "MedTriage Copilot — Responsible AI Clinical Intake, Red-Flag ESI Triage & Drug-Interaction Guardrail Assistant",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test tests/medtriage.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
